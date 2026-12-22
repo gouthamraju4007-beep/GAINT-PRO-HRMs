@@ -1,0 +1,823 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GAINT PRO HRMS Portal</title>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --gp-blue: #0ea5e9;
+      --gp-cyan: #06b6d4;
+      --gp-green: #84cc16;
+      --gp-dark: #0f172a;
+      --gp-navy: #111827;
+      --gp-grad: linear-gradient(135deg, #0284c7 0%, #06b6d4 55%, #65a30d 100%);
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', Arial, sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: var(--gp-dark); }
+
+    /* AUTH SCREEN (SIGN-IN ONLY) */
+    #authScreen {
+      min-height: 100vh; display: flex; align-items: center; justify-content: center;
+      padding: 16px; background: radial-gradient(circle at top right, #e0f2fe, #f8fafc 60%);
+    }
+    .auth-card {
+      width: 100%; max-width: 420px; background: #fff; padding: 30px;
+      border-radius: 14px; box-shadow: 0 14px 34px rgba(2, 132, 199, 0.14);
+      border-top: 4px solid #0284c7;
+    }
+    .logo-wrap { display: flex; justify-content: center; align-items: center; margin-bottom: 10px; }
+    .logo-img { max-height: 54px; max-width: 260px; object-fit: contain; }
+    .sub { text-align: center; color: #64748b; font-size: 13px; margin: 4px 0 20px; }
+    label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 5px; color: #334155; }
+    input, select, textarea {
+      width: 100%; padding: 10px 12px; margin-bottom: 12px;
+      border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px;
+    }
+    input:focus, select:focus, textarea:focus { outline: none; border-color: #0284c7; }
+    .btn {
+      width: 100%; padding: 11px; border: none; border-radius: 8px;
+      background: var(--gp-grad); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer;
+    }
+    .btn:hover { opacity: 0.94; }
+    .btn-dark { background: #1e293b; }
+    .btn-green { background: #16a34a; }
+    .btn-sm { width: auto; padding: 7px 14px; font-size: 13px; }
+    #authMsg { margin-top: 10px; font-size: 13px; text-align: center; }
+
+    /* PORTAL */
+    #portalScreen { display: none; min-height: 100vh; }
+    .topbar {
+      background: #ffffff; color: var(--gp-dark); padding: 10px 22px;
+      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
+      border-bottom: 3px solid #0284c7; box-shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+    }
+    .brand-left { display: flex; align-items: center; gap: 12px; }
+    .brand-left img { height: 38px; width: auto; object-fit: contain; }
+    .brand-tag {
+      font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 99px;
+      background: #e0f2fe; color: #0369a1; letter-spacing: 0.4px;
+    }
+    .user-info { display: flex; align-items: center; gap: 10px; font-size: 13px; position: relative; }
+    .profile-trigger {
+      background: #f1f5f9; border: 1px solid #cbd5e1;
+      color: var(--gp-dark); padding: 6px 12px; border-radius: 8px; font-weight: 700; cursor: pointer;
+    }
+    .profile-popover {
+      display: none; position: absolute; top: 44px; right: 68px; width: 280px;
+      background: #fff; color: #0f172a; border-radius: 10px; padding: 16px;
+      box-shadow: 0 12px 30px rgba(0,0,0,0.18); z-index: 1000; border: 1px solid #e2e8f0;
+    }
+    .profile-popover.open { display: block; }
+    .profile-popover h4 { margin: 0 0 4px; }
+    .badge { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
+    .b-blue { background: #e0f2fe; color: #0369a1; }
+    .b-green { background: #dcfce7; color: #166534; }
+    .b-red { background: #fee2e2; color: #991b1b; }
+    .b-yellow { background: #fef3c7; color: #92400e; }
+    .b-gray { background: #e2e8f0; color: #334155; }
+
+    .layout { display: flex; min-height: calc(100vh - 64px); }
+    .sidebar { width: 235px; background: var(--gp-navy); color: #fff; padding: 16px 10px; flex-shrink: 0; }
+    .nav-btn {
+      width: 100%; text-align: left; background: transparent; color: #cbd5e1;
+      border: none; padding: 10px 12px; border-radius: 8px; margin-bottom: 6px;
+      cursor: pointer; font-size: 14px; font-weight: 500;
+    }
+    .nav-btn:hover, .nav-btn.active { background: var(--gp-grad); color: #fff; font-weight: 600; }
+    .content { flex: 1; padding: 22px; max-width: 1180px; overflow-x: auto; }
+    .tab { display: none; }
+    .tab.active { display: block; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 18px; }
+    .card {
+      background: #fff; padding: 18px; border-radius: 12px;
+      box-shadow: 0 2px 10px rgba(0,0,0,0.05); margin-bottom: 16px; border: 1px solid #e2e8f0;
+    }
+    .card h3 { margin: 0 0 8px; font-size: 14px; color: #64748b; }
+    .big-num { font-size: 24px; font-weight: 700; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: 13px; }
+    th, td { padding: 9px; border-bottom: 1px solid #e2e8f0; text-align: left; }
+    th { background: #f8fafc; color: #475569; }
+    .chat-box {
+      height: 340px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 8px;
+      padding: 12px; background: #f8fafc; margin-bottom: 12px;
+    }
+    .msg { background: #fff; padding: 8px 12px; border-radius: 8px; margin-bottom: 8px; border: 1px solid #e2e8f0; }
+    .msg.mine { background: #e0f2fe; border-color: #bae6fd; margin-left: 15%; }
+    .msg-meta { font-size: 11px; color: #64748b; margin-bottom: 3px; }
+    .chat-input-row { display: flex; gap: 8px; }
+    .chat-input-row input { margin-bottom: 0; flex: 1; }
+    .row-flex { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
+    .row-flex > div { min-width: 180px; }
+
+    @media (max-width: 768px) {
+      .layout { flex-direction: column; }
+      .sidebar { width: 100%; display: flex; overflow-x: auto; gap: 6px; padding: 8px; }
+      .nav-btn { width: auto; white-space: nowrap; margin-bottom: 0; }
+      .profile-popover { right: 10px; top: 94px; }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- AUTH SCREEN (SIGN-IN ONLY) -->
+  <div id="authScreen">
+    <div class="auth-card">
+      <div class="logo-wrap">
+        <img src="gaintpro-logo.png" alt="GAINT PRO Logo" class="logo-img"
+             onerror="this.style.display='none'; document.getElementById('authBrandFallback').style.display='block';" />
+        <h2 id="authBrandFallback" style="display:none; margin:0; color:#0284c7; font-weight:800;">GAINT PRO</h2>
+      </div>
+      <p class="sub">GAINT PRO HRMS Portal — Authorized Login Only</p>
+      <form id="loginForm">
+        <label>Work Email</label>
+        <input type="email" id="loginEmail" placeholder="name@gaintpro.co" required />
+        <label>Password</label>
+        <input type="password" id="loginPass" placeholder="Enter password" required />
+        <button type="submit" class="btn">Sign In</button>
+      </form>
+      <div id="authMsg"></div>
+      <p style="font-size:12px; color:#64748b; text-align:center; margin-top:14px;">
+        New employees: contact HR / Manager for account credentials.
+      </p>
+    </div>
+  </div>
+
+  <!-- PORTAL SCREEN -->
+  <div id="portalScreen">
+    <header class="topbar">
+      <div class="brand-left">
+        <img src="gaintpro-logo.png" alt="GAINT PRO"
+             onerror="this.style.display='none'; document.getElementById('topBrandFallback').style.display='inline';" />
+        <strong id="topBrandFallback" style="display:none; font-size:18px; color:#0284c7;">GAINT PRO</strong>
+        <span class="brand-tag">HRMS</span>
+      </div>
+      <div class="user-info">
+        <span id="liveClock"></span>
+        <button type="button" class="profile-trigger" id="profileBtn" onclick="toggleProfile(event)">Profile ▾</button>
+        <button class="btn btn-dark btn-sm" onclick="logout()">Logout</button>
+
+        <div class="profile-popover" id="profilePopover">
+          <h4 id="popName">-</h4>
+          <span class="badge b-blue" id="popRole">-</span>
+          <div style="font-size:13px; margin-top:10px; line-height:1.7;">
+            <div><strong>Dept:</strong> <span id="popDept">-</span></div>
+            <div><strong>Mobile:</strong> <span id="popMobile">-</span></div>
+            <div><strong>Email:</strong> <span id="popEmail">-</span></div>
+            <div><strong>Access:</strong> <span id="popAccess">-</span></div>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <div class="layout">
+      <nav class="sidebar">
+        <button class="nav-btn active" onclick="showTab('dashboard', this)">🏠 Dashboard</button>
+        <button class="nav-btn mgmt-only" style="display:none;" onclick="showTab('addEmployee', this)">➕ Add Employee</button>
+        <button class="nav-btn" onclick="showTab('directory', this)">👥 Employees</button>
+        <button class="nav-btn" onclick="showTab('timesheet', this)">🕒 Timesheet</button>
+        <button class="nav-btn" onclick="showTab('chat', this)">💬 Team Chat</button>
+        <button class="nav-btn" onclick="showTab('leaves', this)">🌴 Leaves</button>
+        <button class="nav-btn" onclick="showTab('payslips', this)">💰 Payslips</button>
+        <button class="nav-btn" onclick="showTab('holidays', this)">📅 Holidays</button>
+      </nav>
+
+      <main class="content">
+        <!-- DASHBOARD -->
+        <section id="dashboard" class="tab active">
+          <h2>Welcome to GAINT PRO, <span id="welcomeName">Employee</span>!</h2>
+          <div class="grid">
+            <div class="card">
+              <h3>Today's Status</h3>
+              <div id="shiftBadge" class="badge b-red">Not Checked In</div>
+              <p id="shiftInfo" style="font-size:13px; color:#64748b; margin-top:8px;">Click Check In to start</p>
+            </div>
+            <div class="card">
+              <h3>Today's Working Hours</h3>
+              <div class="big-num" id="liveTimer">00:00:00</div>
+              <p style="font-size:12px; color:#64748b; margin:4px 0 0;">9 hrs target for Full Present</p>
+            </div>
+            <div class="card">
+              <h3>Team Size</h3>
+              <div class="big-num" id="teamCount">-</div>
+            </div>
+            <div class="card">
+              <h3>Next Holiday</h3>
+              <div class="big-num" style="font-size:18px;">Christmas Day</div>
+              <p style="font-size:12px; color:#64748b;">25 Dec 2026</p>
+            </div>
+          </div>
+          <div class="card">
+            <h3>Shift Controls (Live Cloud Sync)</h3>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+              <button class="btn btn-green btn-sm" id="checkInBtn" onclick="doCheckIn()">Check In</button>
+              <button class="btn btn-sm" id="checkOutBtn" onclick="doCheckOut()" disabled>Check Out</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- ADD EMPLOYEE (MANAGEMENT ONLY) -->
+        <section id="addEmployee" class="tab">
+          <div class="card">
+            <h2>Add New Employee (HR / Manager / CEO Only)</h2>
+            <form id="addEmpForm" onsubmit="createEmployeeByManager(event)">
+              <div class="grid">
+                <div>
+                  <label>Full Name *</label>
+                  <input type="text" id="newName" placeholder="Employee Full Name" required />
+                </div>
+                <div>
+                  <label>Mobile Number *</label>
+                  <input type="text" id="newMobile" placeholder="10-digit mobile" required />
+                </div>
+                <div>
+                  <label>Date of Birth (DOB) *</label>
+                  <input type="date" id="newDob" required />
+                </div>
+                <div>
+                  <label>Work Email *</label>
+                  <input type="email" id="newEmail" placeholder="name@gaintpro.co" required />
+                </div>
+                <div>
+                  <label>Father Name *</label>
+                  <input type="text" id="newFather" placeholder="Father's Name" required />
+                </div>
+                <div>
+                  <label>Designation *</label>
+                  <input type="text" id="newDesignation" placeholder="e.g. Site Executive / DevOps" required />
+                </div>
+                <div>
+                  <label>Department</label>
+                  <input type="text" id="newDept" placeholder="Operations / IT" value="General" />
+                </div>
+                <div>
+                  <label>Temporary Password *</label>
+                  <input type="text" id="newPass" placeholder="Min 6 chars" minlength="6" required />
+                </div>
+              </div>
+              <label>Address *</label>
+              <textarea id="newAddress" rows="2" placeholder="Full residential address" required></textarea>
+              <button type="submit" class="btn btn-green btn-sm">Add Employee Account</button>
+              <p id="addEmpMsg" style="font-size:13px; margin-top:8px;"></p>
+            </form>
+          </div>
+        </section>
+
+        <!-- EMPLOYEES SEARCH -->
+        <section id="directory" class="tab">
+          <div class="card">
+            <h2>Employee Directory & Search</h2>
+            <input type="text" id="empSearch" placeholder="Search by name, email, designation, or department..." oninput="filterEmployees()" />
+            <table>
+              <thead>
+                <tr><th>Name</th><th>Designation</th><th>Department</th><th>Mobile</th><th>Email</th></tr>
+              </thead>
+              <tbody id="empBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- SMART TIMESHEET -->
+        <section id="timesheet" class="tab">
+          <div class="card">
+            <h2>Monthly Timesheet & Attendance</h2>
+            <div class="row-flex">
+              <div>
+                <label>Select Month</label>
+                <input type="month" id="tsMonth" onchange="loadTimesheet()" />
+              </div>
+              <div id="tsEmpWrap" style="display:none;">
+                <label>Select Employee (Manager View)</label>
+                <select id="tsEmp" onchange="loadTimesheet()"></select>
+              </div>
+              <div id="tsApproveAllWrap" style="display:none;">
+                <button class="btn btn-green btn-sm" onclick="approveMonthTimesheet()">Approve All Present Days</button>
+              </div>
+            </div>
+            <table>
+              <thead>
+                <tr>
+                  <th>Date</th><th>Day</th><th>Check-In</th><th>Check-Out</th>
+                  <th>Work Hours</th><th>Status (9-Hr Rule)</th><th>Manager Approval</th>
+                </tr>
+              </thead>
+              <tbody id="tsBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- TEAM CHAT -->
+        <section id="chat" class="tab">
+          <div class="card">
+            <h2>GAINT PRO Chat (#general)</h2>
+            <div class="chat-box" id="chatBox"></div>
+            <form class="chat-input-row" onsubmit="sendMessage(event)">
+              <input type="text" id="chatInput" placeholder="Type a message..." required />
+              <button type="submit" class="btn btn-sm">Send</button>
+            </form>
+          </div>
+        </section>
+
+        <!-- LEAVES -->
+        <section id="leaves" class="tab">
+          <div class="grid">
+            <div class="card">
+              <h3>Apply for Leave</h3>
+              <form onsubmit="applyLeave(event)">
+                <label>Leave Type</label>
+                <select id="leaveType">
+                  <option>Casual Leave (CL)</option>
+                  <option>Sick Leave (SL)</option>
+                  <option>Earned Leave (EL)</option>
+                </select>
+                <label>From</label><input type="date" id="leaveFrom" required />
+                <label>To</label><input type="date" id="leaveTo" required />
+                <label>Reason</label><textarea id="leaveReason" rows="2" required></textarea>
+                <button type="submit" class="btn">Submit Request</button>
+              </form>
+            </div>
+            <div class="card">
+              <h3>Leave Requests</h3>
+              <table>
+                <thead><tr><th>Employee</th><th>Type</th><th>Dates</th><th>Days</th><th>Status / Action</th></tr></thead>
+                <tbody id="leaveBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
+        <!-- PAYSLIPS -->
+        <section id="payslips" class="tab">
+          <div class="card" id="adminPayslipBox" style="display:none;">
+            <h3>Generate / Edit Payslip (HR / Manager / CEO Only)</h3>
+            <form onsubmit="createPayslip(event)">
+              <label>Select Employee</label>
+              <select id="payEmp"></select>
+              <label>Month & Year</label>
+              <input type="text" id="payMonth" placeholder="December 2026" required />
+              <div class="grid">
+                <div><label>Basic (₹)</label><input type="number" id="payBasic" value="25000" required /></div>
+                <div><label>HRA (₹)</label><input type="number" id="payHra" value="10000" required /></div>
+                <div><label>Allowances (₹)</label><input type="number" id="payAllow" value="5000" required /></div>
+                <div><label>Deductions / PF (₹)</label><input type="number" id="payDed" value="2000" required /></div>
+              </div>
+              <button type="submit" class="btn btn-green btn-sm">Generate & Publish Payslip</button>
+            </form>
+          </div>
+          <div class="card">
+            <h2>Payslips</h2>
+            <table>
+              <thead><tr><th>Month</th><th>Basic</th><th>HRA</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Action</th></tr></thead>
+              <tbody id="payBody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- HOLIDAYS -->
+        <section id="holidays" class="tab">
+          <div class="card">
+            <h2>GAINT PRO Holiday Calendar — 2026</h2>
+            <table>
+              <thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Type</th></tr></thead>
+              <tbody id="holidayBody"></tbody>
+            </table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const SUPABASE_URL = "https://igffpfarxyrzoybaxbht.supabase.co";
+    const SUPABASE_KEY = "sb_publishable_FWothEhvY6HSbPpXTcbnrA_lAUn4Uz4";
+    const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+    let currentUser = null;
+    let currentProfile = null;
+    let allEmployees = [];
+    let activeAttendanceId = null;
+    let timerInterval = null;
+    let chatSubscription = null;
+
+    const holidays2026 = [
+      ["01 Jan 2026", "Thursday", "New Year's Day", "Optional"],
+      ["14 Jan 2026", "Wednesday", "Sankranti / Pongal", "Mandatory"],
+      ["26 Jan 2026", "Monday", "Republic Day", "National"],
+      ["04 Mar 2026", "Wednesday", "Holi", "Mandatory"],
+      ["19 Mar 2026", "Thursday", "Ugadi", "Regional (TS)"],
+      ["15 Aug 2026", "Saturday", "Independence Day", "National"],
+      ["14 Sep 2026", "Monday", "Ganesh Chaturthi", "Regional (TS)"],
+      ["02 Oct 2026", "Friday", "Gandhi Jayanti", "National"],
+      ["20 Oct 2026", "Tuesday", "Dussehra", "Mandatory"],
+      ["08 Nov 2026", "Sunday", "Diwali", "Mandatory"],
+      ["25 Dec 2026", "Friday", "Christmas Day", "Mandatory"]
+    ];
+
+    function isMgmt(profile) {
+      if (!profile) return false;
+      const email = (profile.email || "").toLowerCase();
+      const role = (profile.user_role || "").toLowerCase();
+      return email.endsWith(".hr") || email.endsWith(".manager") || email.endsWith(".ceo")
+        || ["admin", "hr", "manager", "ceo"].includes(role);
+    }
+
+    function setAuthMsg(msg, isError = true) {
+      const el = document.getElementById("authMsg");
+      el.style.color = isError ? "#dc2626" : "#166534";
+      el.textContent = msg;
+    }
+
+    document.getElementById("loginForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const email = document.getElementById("loginEmail").value.trim();
+      const password = document.getElementById("loginPass").value;
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) return setAuthMsg(error.message);
+      currentUser = data.user;
+      await initPortal();
+    });
+
+    async function initPortal() {
+      const { data: prof } = await sb.from("employees").select("*").eq("id", currentUser.id).single();
+      currentProfile = prof || {
+        full_name: currentUser.email, email: currentUser.email,
+        role_title: "Employee", department: "General", mobile: "-", user_role: "employee"
+      };
+
+      document.getElementById("authScreen").style.display = "none";
+      document.getElementById("portalScreen").style.display = "block";
+
+      document.getElementById("welcomeName").textContent = currentProfile.full_name;
+      document.getElementById("profileBtn").textContent = currentProfile.full_name + " ▾";
+      document.getElementById("popName").textContent = currentProfile.full_name;
+      document.getElementById("popRole").textContent = currentProfile.role_title || "Employee";
+      document.getElementById("popDept").textContent = currentProfile.department || "General";
+      document.getElementById("popMobile").textContent = currentProfile.mobile || "-";
+      document.getElementById("popEmail").textContent = currentProfile.email;
+      document.getElementById("popAccess").textContent = isMgmt(currentProfile) ? "MANAGEMENT" : "EMPLOYEE";
+
+      if (isMgmt(currentProfile)) {
+        document.querySelectorAll(".mgmt-only").forEach(el => el.style.display = "block");
+        document.getElementById("adminPayslipBox").style.display = "block";
+        document.getElementById("tsEmpWrap").style.display = "block";
+        document.getElementById("tsApproveAllWrap").style.display = "block";
+      }
+
+      const now = new Date();
+      document.getElementById("tsMonth").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+
+      startClock();
+      renderHolidays();
+      await loadEmployees();
+      await Promise.all([loadDashboardShift(), loadTimesheet(), loadLeaves(), loadPayslips(), loadMessages()]);
+      subscribeChat();
+    }
+
+    async function logout() {
+      await sb.auth.signOut();
+      if (chatSubscription) sb.removeChannel(chatSubscription);
+      clearInterval(timerInterval);
+      location.reload();
+    }
+
+    function toggleProfile(e) {
+      e.stopPropagation();
+      document.getElementById("profilePopover").classList.toggle("open");
+    }
+    document.addEventListener("click", () => {
+      const pop = document.getElementById("profilePopover");
+      if (pop) pop.classList.remove("open");
+    });
+
+    function showTab(id, btn) {
+      document.querySelectorAll(".tab").forEach(t => t.classList.remove("active"));
+      document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
+      document.getElementById(id).classList.add("active");
+      btn.classList.add("active");
+    }
+
+    function startClock() {
+      const tick = () => {
+        document.getElementById("liveClock").textContent = new Date().toLocaleString("en-IN", {
+          day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit", second: "2-digit"
+        });
+      };
+      tick();
+      setInterval(tick, 1000);
+    }
+
+    async function createEmployeeByManager(e) {
+      e.preventDefault();
+      const msgEl = document.getElementById("addEmpMsg");
+      msgEl.style.color = "#0f172a";
+      msgEl.textContent = "Creating employee account...";
+
+      const { data: sessionData } = await sb.auth.getSession();
+      const token = sessionData?.session?.access_token;
+      const email = document.getElementById("newEmail").value.trim().toLowerCase();
+      const password = document.getElementById("newPass").value;
+      const payload = {
+        full_name: document.getElementById("newName").value.trim(),
+        mobile: document.getElementById("newMobile").value.trim(),
+        dob: document.getElementById("newDob").value,
+        email,
+        father_name: document.getElementById("newFather").value.trim(),
+        role_title: document.getElementById("newDesignation").value.trim(),
+        department: document.getElementById("newDept").value.trim() || "General",
+        password,
+        address: document.getElementById("newAddress").value.trim()
+      };
+
+      if (token) {
+        const res = await fetch(`${SUPABASE_URL}/functions/v1/create-employee`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Authorization": `Bearer ${token}`,
+            "apikey": SUPABASE_KEY
+          },
+          body: JSON.stringify(payload)
+        });
+        const out = await res.json();
+        if (res.ok) {
+          msgEl.style.color = "#166534";
+          msgEl.textContent = `Employee created! (${out.email} · Role: ${String(out.user_role).toUpperCase()})`;
+          e.target.reset();
+          await loadEmployees();
+          return;
+        }
+      }
+
+      msgEl.style.color = "#dc2626";
+      msgEl.textContent = "Edge Function create-employee not deployed yet or rate limit hit. Check Supabase Functions.";
+    }
+
+    async function loadEmployees() {
+      const { data } = await sb.from("employees").select("*").order("full_name");
+      allEmployees = data || [];
+      document.getElementById("teamCount").textContent = allEmployees.length;
+      const opts = allEmployees.map(e => `<option value="${e.id}">${e.full_name} (${e.email})</option>`).join("");
+      document.getElementById("payEmp").innerHTML = opts;
+      document.getElementById("tsEmp").innerHTML = opts;
+      if (document.getElementById("tsEmp").value === "" && currentUser) {
+        document.getElementById("tsEmp").value = currentUser.id;
+      }
+      renderEmployees(allEmployees);
+    }
+
+    function filterEmployees() {
+      const q = document.getElementById("empSearch").value.toLowerCase();
+      renderEmployees(allEmployees.filter(e =>
+        [e.full_name, e.email, e.role_title, e.department].join(" ").toLowerCase().includes(q)
+      ));
+    }
+
+    function renderEmployees(list) {
+      document.getElementById("empBody").innerHTML = list.map(e => `
+        <tr>
+          <td><strong>${e.full_name}</strong></td>
+          <td>${e.role_title || "-"}</td>
+          <td>${e.department || "-"}</td>
+          <td>${e.mobile || "-"}</td>
+          <td>${e.email}</td>
+        </tr>
+      `).join("");
+    }
+
+    function fmtDur(ms) {
+      const s = Math.max(0, Math.floor(ms / 1000));
+      return [Math.floor(s/3600), Math.floor((s%3600)/60), s%60].map(v => String(v).padStart(2,"0")).join(":");
+    }
+
+    async function loadDashboardShift() {
+      const today = new Date().toISOString().slice(0, 10);
+      const { data } = await sb.from("attendance").select("*")
+        .eq("employee_id", currentUser.id).eq("work_date", today).order("id", { ascending: false }).limit(1);
+      const rec = data && data[0];
+      if (rec && !rec.check_out) {
+        activeAttendanceId = rec.id;
+        document.getElementById("shiftBadge").className = "badge b-green";
+        document.getElementById("shiftBadge").textContent = "Live & Present";
+        document.getElementById("shiftInfo").textContent = "Checked in at " + new Date(rec.check_in).toLocaleTimeString("en-IN");
+        document.getElementById("checkInBtn").disabled = true;
+        document.getElementById("checkOutBtn").disabled = false;
+        clearInterval(timerInterval);
+        timerInterval = setInterval(() => {
+          document.getElementById("liveTimer").textContent = fmtDur(Date.now() - new Date(rec.check_in).getTime());
+        }, 1000);
+      } else if (rec && rec.check_out) {
+        document.getElementById("shiftBadge").className = rec.status === "Present" ? "badge b-green" : "badge b-yellow";
+        document.getElementById("shiftBadge").textContent = rec.status;
+        document.getElementById("liveTimer").textContent = rec.total_hours || "00:00:00";
+        document.getElementById("checkInBtn").disabled = true;
+        document.getElementById("checkOutBtn").disabled = true;
+      }
+    }
+
+    async function doCheckIn() {
+      const today = new Date().toISOString().slice(0, 10);
+      await sb.from("attendance").insert([{
+        employee_id: currentUser.id, work_date: today, status: "Live & Present", approval_status: "Pending"
+      }]);
+      await loadDashboardShift();
+      await loadTimesheet();
+    }
+
+    async function doCheckOut() {
+      if (!activeAttendanceId) return;
+      const { data: row } = await sb.from("attendance").select("check_in").eq("id", activeAttendanceId).single();
+      const outTime = new Date();
+      const diffMs = outTime - new Date(row.check_in);
+      const hrsNum = diffMs / 3600000;
+      await sb.from("attendance").update({
+        check_out: outTime.toISOString(),
+        total_hours: fmtDur(diffMs),
+        status: hrsNum >= 9 ? "Present" : "Short Hours"
+      }).eq("id", activeAttendanceId);
+      activeAttendanceId = null;
+      clearInterval(timerInterval);
+      await loadDashboardShift();
+      await loadTimesheet();
+    }
+
+    async function loadTimesheet() {
+      const ym = document.getElementById("tsMonth").value;
+      if (!ym) return;
+      const [year, month] = ym.split("-").map(Number);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      const empId = isMgmt(currentProfile) ? (document.getElementById("tsEmp").value || currentUser.id) : currentUser.id;
+      const todayStr = new Date().toISOString().slice(0, 10);
+
+      const { data } = await sb.from("attendance").select("*")
+        .eq("employee_id", empId).gte("work_date", `${ym}-01`).lte("work_date", `${ym}-${String(daysInMonth).padStart(2, "0")}`);
+      const map = {};
+      (data || []).forEach(r => { map[r.work_date] = r; });
+
+      let html = "";
+      for (let d = 1; d <= daysInMonth; d++) {
+        const dtStr = `${ym}-${String(d).padStart(2, "0")}`;
+        const dtObj = new Date(year, month - 1, d);
+        const dayName = dtObj.toLocaleDateString("en-IN", { weekday: "short" });
+        const rec = map[dtStr];
+        let ci = "-", co = "-", hrs = "-", stBadge = `<span class="badge b-gray">-</span>`, apBadge = "-";
+        if (rec) {
+          ci = new Date(rec.check_in).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+          co = rec.check_out ? new Date(rec.check_out).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }) : "Working...";
+          hrs = rec.total_hours || (dtStr === todayStr ? "Live" : "-");
+          const sCls = (rec.status === "Present" || rec.status === "Live & Present") ? "b-green" : "b-yellow";
+          stBadge = `<span class="badge ${sCls}">${rec.status}</span>`;
+          const aCls = rec.approval_status === "Approved" ? "b-green" : "b-yellow";
+          apBadge = `<span class="badge ${aCls}">${rec.approval_status || "Pending"}</span>`;
+        } else if (dtObj.getDay() === 0) {
+          stBadge = `<span class="badge b-gray">Week Off</span>`;
+        } else if (dtStr < todayStr) {
+          stBadge = `<span class="badge b-red">Absent</span>`;
+        }
+        html += `<tr><td><strong>${dtStr}</strong></td><td>${dayName}</td><td>${ci}</td><td>${co}</td><td>${hrs}</td><td>${stBadge}</td><td>${apBadge}</td></tr>`;
+      }
+      document.getElementById("tsBody").innerHTML = html;
+    }
+
+    async function approveMonthTimesheet() {
+      const ym = document.getElementById("tsMonth").value;
+      const empId = document.getElementById("tsEmp").value;
+      if (!ym || !empId) return;
+      const [year, month] = ym.split("-").map(Number);
+      const daysInMonth = new Date(year, month, 0).getDate();
+      await sb.from("attendance")
+        .update({ approval_status: "Approved" })
+        .eq("employee_id", empId)
+        .gte("work_date", `${ym}-01`)
+        .lte("work_date", `${ym}-${String(daysInMonth).padStart(2, "0")}`)
+        .eq("status", "Present");
+      alert("All Present days (9+ hrs) in this month are Approved!");
+      await loadTimesheet();
+    }
+
+    async function applyLeave(e) {
+      e.preventDefault();
+      const from = document.getElementById("leaveFrom").value;
+      const to = document.getElementById("leaveTo").value;
+      const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
+      await sb.from("leaves").insert([{
+        employee_id: currentUser.id, leave_type: document.getElementById("leaveType").value,
+        from_date: from, to_date: to, days, reason: document.getElementById("leaveReason").value
+      }]);
+      e.target.reset();
+      await loadLeaves();
+    }
+
+    async function updateLeaveStatus(id, status) {
+      await sb.from("leaves").update({ status }).eq("id", id);
+      await loadLeaves();
+    }
+
+    async function loadLeaves() {
+      const mgmt = isMgmt(currentProfile);
+      const q = sb.from("leaves").select("*, employees(full_name)").order("id", { ascending: false });
+      const { data } = mgmt ? await q : await q.eq("employee_id", currentUser.id);
+      document.getElementById("leaveBody").innerHTML = (data || []).map(l => {
+        const cls = l.status === "Approved" ? "b-green" : l.status === "Rejected" ? "b-red" : "b-yellow";
+        const btns = (mgmt && l.status === "Pending")
+          ? `<div style="margin-top:4px; display:flex; gap:4px;">
+               <button class="btn btn-green btn-sm" onclick="updateLeaveStatus(${l.id},'Approved')">Approve</button>
+               <button class="btn btn-sm" onclick="updateLeaveStatus(${l.id},'Rejected')">Reject</button>
+             </div>` : "";
+        return `<tr><td>${l.employees?.full_name || "You"}</td><td>${l.leave_type}</td><td>${l.from_date} to ${l.to_date}</td><td>${l.days}</td><td><span class="badge ${cls}">${l.status}</span>${btns}</td></tr>`;
+      }).join("");
+    }
+
+    async function loadMessages() {
+      const { data } = await sb.from("messages").select("*").order("id", { ascending: true }).limit(100);
+      const box = document.getElementById("chatBox");
+      box.innerHTML = (data || []).map(renderMsgHTML).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderMsgHTML(m) {
+      const mine = m.sender_id === currentUser.id ? "mine" : "";
+      const time = new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" });
+      return `<div class="msg ${mine}"><div class="msg-meta"><strong>${m.sender_name}</strong> · ${time}</div><div>${m.content.replace(/</g, "&lt;")}</div></div>`;
+    }
+
+    function subscribeChat() {
+      chatSubscription = sb.channel("public:messages")
+        .on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, payload => {
+          const box = document.getElementById("chatBox");
+          box.insertAdjacentHTML("beforeend", renderMsgHTML(payload.new));
+          box.scrollTop = box.scrollHeight;
+        }).subscribe();
+    }
+
+    async function sendMessage(e) {
+      e.preventDefault();
+      const input = document.getElementById("chatInput");
+      const content = input.value.trim();
+      if (!content) return;
+      input.value = "";
+      await sb.from("messages").insert([{ sender_id: currentUser.id, sender_name: currentProfile.full_name, content }]);
+    }
+
+    async function createPayslip(e) {
+      e.preventDefault();
+      const basic = Number(document.getElementById("payBasic").value);
+      const hra = Number(document.getElementById("payHra").value);
+      const allowances = Number(document.getElementById("payAllow").value);
+      const deductions = Number(document.getElementById("payDed").value);
+      await sb.from("payslips").insert([{
+        employee_id: document.getElementById("payEmp").value,
+        month_year: document.getElementById("payMonth").value.trim(),
+        basic, hra, allowances, deductions, net_pay: basic + hra + allowances - deductions
+      }]);
+      alert("Payslip published!");
+      await loadPayslips();
+    }
+
+    async function loadPayslips() {
+      const { data } = await sb.from("payslips").select("*").eq("employee_id", currentUser.id).order("id", { ascending: false });
+      document.getElementById("payBody").innerHTML = (data || []).map(p => `
+        <tr>
+          <td><strong>${p.month_year}</strong></td><td>₹${p.basic}</td><td>₹${p.hra}</td>
+          <td>₹${p.allowances}</td><td>₹${p.deductions}</td><td><strong>₹${p.net_pay}</strong></td>
+          <td><button class="btn btn-dark btn-sm" onclick='printPayslip(${JSON.stringify(p)})'>Print PDF</button></td>
+        </tr>
+      `).join("");
+    }
+
+    function printPayslip(p) {
+      const w = window.open("", "_blank");
+      w.document.write(`
+        <html><head><title>GAINT PRO Payslip - ${p.month_year}</title></head>
+        <body style="font-family:Arial; padding:30px;">
+          <h2 style="color:#0284c7;">GAINT PRO Salary Payslip</h2>
+          <p><strong>Employee:</strong> ${currentProfile.full_name} | <strong>Designation:</strong> ${currentProfile.role_title}</p>
+          <p><strong>Month:</strong> ${p.month_year}</p>
+          <table border="1" cellpadding="10" cellspacing="0" width="100%">
+            <tr><th>Basic</th><td>₹${p.basic}</td></tr>
+            <tr><th>HRA</th><td>₹${p.hra}</td></tr>
+            <tr><th>Allowances</th><td>₹${p.allowances}</td></tr>
+            <tr><th>Deductions / PF</th><td>₹${p.deductions}</td></tr>
+            <tr><th><strong>Net Pay</strong></th><td><strong>₹${p.net_pay}</strong></td></tr>
+          </table>
+          <script>window.print();<\/script>
+        </body></html>
+      `);
+      w.document.close();
+    }
+
+    function renderHolidays() {
+      document.getElementById("holidayBody").innerHTML = holidays2026.map(h =>
+        `<tr><td><strong>${h[0]}</strong></td><td>${h[1]}</td><td>${h[2]}</td><td>${h[3]}</td></tr>`
+      ).join("");
+    }
+
+    sb.auth.getSession().then(({ data }) => {
+      if (data.session?.user) {
+        currentUser = data.session.user;
+        initPortal();
+      }
+    });
+  </script>
+</body>
+</html>
