@@ -261,6 +261,7 @@
               <div><label>Select Month</label><input type="month" id="tsMonth" onchange="loadTimesheet()" /></div>
               <div id="tsEmpWrap" data-role="leadership" style="display:none;"><label>Select Employee (Manager View)</label><select id="tsEmp" onchange="loadTimesheet()"></select></div>
               <div id="tsApproveAllWrap" data-role="leadership" style="display:none;"><button class="btn btn-green btn-sm" onclick="approveMonthTimesheet()">Approve All Present (9+ Hrs)</button></div>
+              <div id="tsExportWrap" style="display:none;"><button type="button" class="btn btn-dark btn-sm" onclick="exportTimesheetCSV()">Export CSV</button></div>
             </div>
             <table>
               <thead><tr><th>Date</th><th>Day</th><th>Check-In</th><th>Check-Out</th><th>Work Hours</th><th>Status (9-Hr Rule)</th><th>Manager Approval</th></tr></thead>
@@ -329,6 +330,9 @@
           </div>
           <div class="card">
             <h2>Payslips <span data-role="employee" class="badge b-gray" style="font-size:11px; vertical-align:middle;">Download Only</span></h2>
+            <div style="margin-bottom:8px;">
+              <button type="button" class="btn btn-dark btn-sm" onclick="exportPayslipsCSV()">Export CSV</button>
+            </div>
             <table>
               <thead><tr><th>Month</th><th>Basic</th><th>HRA</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Action</th></tr></thead>
               <tbody id="payBody"></tbody>
@@ -362,6 +366,7 @@
     let activeAttendanceId = null;
     let timerInterval = null;
     let chatSubscription = null;
+    let portalInitialized = false;
 
     const holidays2026 = [
       ["01 Jan 2026", "Thursday", "New Year's Day", "Optional"],
@@ -427,6 +432,9 @@
     });
 
     async function initPortal() {
+      if (portalInitialized) return;
+      portalInitialized = true;
+
       const { data: prof } = await sb.from("employees").select("*").eq("id", currentUser.id).single();
       currentProfile = prof || {
         full_name: currentUser.email, email: currentUser.email,
@@ -445,6 +453,9 @@
 
       applyRoleGuards(currentProfile.user_role);
 
+      const tsExp = document.getElementById("tsExportWrap");
+      if (tsExp) tsExp.style.display = "block";
+
       const now = new Date();
       document.getElementById("tsMonth").value = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
       startClock();
@@ -455,6 +466,7 @@
     }
 
     async function logout() {
+      portalInitialized = false;
       await sb.auth.signOut();
       if (chatSubscription) sb.removeChannel(chatSubscription);
       clearInterval(timerInterval);
@@ -693,6 +705,54 @@
     function renderHolidays() {
       document.getElementById("holidayBody").innerHTML = holidays2026.map(h => `<tr><td><strong>${h[0]}</strong></td><td>${h[1]}</td><td>${h[2]}</td><td><span class="badge b-blue">${h[3]}</span></td></tr>`).join("");
     }
+
+    function downloadCSV(filename, rows) {
+      const csv = rows
+        .map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
+        .join("\n");
+      const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(url);
+    }
+
+    function exportTimesheetCSV() {
+      const trs = Array.from(document.querySelectorAll("#tsBody tr"));
+      if (!trs.length) return alert("No timesheet rows to export.");
+      const rows = [["Date", "Day", "Check-In", "Check-Out", "Work Hours", "Status", "Approval"]];
+      trs.forEach(tr => {
+        const cols = Array.from(tr.querySelectorAll("td")).map(td => td.innerText.trim());
+        rows.push(cols);
+      });
+      const ym = document.getElementById("tsMonth")?.value || "timesheet";
+      downloadCSV(`gaintpro-timesheet-${ym}.csv`, rows);
+    }
+
+    function exportPayslipsCSV() {
+      const trs = Array.from(document.querySelectorAll("#payBody tr"));
+      if (!trs.length) return alert("No payslips to export.");
+      const rows = [["Month", "Basic", "HRA", "Allowances", "Deductions", "Net Pay"]];
+      trs.forEach(tr => {
+        const cols = Array.from(tr.querySelectorAll("td")).slice(0, 6).map(td => td.innerText.trim());
+        rows.push(cols);
+      });
+      downloadCSV("gaintpro-payslips.csv", rows);
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      try {
+        const { data } = await sb.auth.getSession();
+        if (data?.session?.user && !currentUser) {
+          currentUser = data.session.user;
+          await initPortal();
+        }
+      } catch (err) {
+        console.warn("Session restore skipped:", err.message);
+      }
+    });
   </script>
 </body>
 </html>
