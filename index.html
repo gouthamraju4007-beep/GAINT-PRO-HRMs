@@ -310,7 +310,8 @@
                 <label>From</label><input type="date" id="leaveFrom" required />
                 <label>To</label><input type="date" id="leaveTo" required />
                 <label>Reason</label><textarea id="leaveReason" rows="2" required></textarea>
-                <button type="submit" class="btn">Submit Request</button>
+                <button type="submit" class="btn" id="leaveSubmitBtn">Submit Request</button>
+                <p id="leaveMsg" style="font-size:13px; margin-top:8px;"></p>
               </form>
             </div>
             <div class="card">
@@ -347,7 +348,7 @@
               <button type="button" class="btn btn-dark btn-sm" onclick="exportPayslipsCSV()">Export CSV</button>
             </div>
             <table>
-              <thead><tr><th>Month</th><th>Basic</th><th>HRA</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Action</th></tr></thead>
+              <thead><tr><th>Employee</th><th>Month</th><th>Basic</th><th>HRA</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Action</th></tr></thead>
               <tbody id="payBody"></tbody>
             </table>
           </div>
@@ -512,6 +513,8 @@
       document.querySelectorAll(".nav-btn").forEach(b => b.classList.remove("active"));
       document.getElementById(id).classList.add("active");
       btn.classList.add("active");
+      if (id === "leaves") loadLeaves();
+      if (id === "payslips") loadPayslips();
     }
 
     function startClock() {
@@ -727,15 +730,60 @@
     }
 
     async function applyLeave(e) {
-      e.preventDefault(); const from = document.getElementById("leaveFrom").value; const to = document.getElementById("leaveTo").value;
+      e.preventDefault();
+      const msgEl = document.getElementById("leaveMsg");
+      const btn = document.getElementById("leaveSubmitBtn");
+      const from = document.getElementById("leaveFrom").value;
+      const to = document.getElementById("leaveTo").value;
+      const reason = document.getElementById("leaveReason").value.trim();
+
+      if (new Date(to) < new Date(from)) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = "To date must be on or after From date.";
+        return;
+      }
+
       const days = Math.max(1, Math.round((new Date(to) - new Date(from)) / 86400000) + 1);
-      await sb.from("leaves").insert([{ employee_id: currentUser.id, employee_name: currentProfile.full_name, leave_type: document.getElementById("leaveType").value, from_date: from, to_date: to, days, reason: document.getElementById("leaveReason").value.trim(), status: "Pending" }]);
-      e.target.reset(); await loadLeaves();
+      if (btn) btn.disabled = true;
+      msgEl.style.color = "#0f172a";
+      msgEl.textContent = "Submitting leave request...";
+
+      const { error } = await sb.from("leaves").insert([{
+        employee_id: currentUser.id,
+        employee_name: currentProfile.full_name,
+        leave_type: document.getElementById("leaveType").value,
+        from_date: from,
+        to_date: to,
+        days,
+        reason,
+        status: "Pending"
+      }]);
+
+      if (btn) btn.disabled = false;
+      if (error) {
+        msgEl.style.color = "#dc2626";
+        msgEl.textContent = "Leave submit failed: " + error.message;
+        return;
+      }
+
+      e.target.reset();
+      msgEl.style.color = "#166534";
+      msgEl.textContent = "Leave request submitted!";
+      await loadLeaves();
     }
 
     async function loadLeaves() {
-      const { data } = await sb.from("leaves").select("*").order("created_at", { ascending: false });
-      document.getElementById("leaveBody").innerHTML = (data || []).map(l => {
+      const tbody = document.getElementById("leaveBody");
+      const { data, error } = await sb.from("leaves").select("*").order("created_at", { ascending: false });
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:#dc2626;">Could not load leaves: ${error.message}</td></tr>`;
+        return;
+      }
+      if (!data || !data.length) {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:#64748b;">No leave requests found.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = data.map(l => {
         const cls = l.status === "Approved" ? "b-green" : (l.status === "Rejected" ? "b-red" : "b-yellow");
         let action = `<span class="badge ${cls}">${l.status}</span>`;
         if (isMgmt(currentProfile) && l.status === "Pending") {
@@ -745,21 +793,48 @@
       }).join("");
     }
 
-    async function updateLeave(id, status) { await sb.from("leaves").update({ status }).eq("id", id); await loadLeaves(); }
+    async function updateLeave(id, status) {
+      const { error } = await sb.from("leaves").update({ status }).eq("id", id);
+      if (error) return alert("Update failed: " + error.message);
+      await loadLeaves();
+    }
 
     async function createPayslip(e) {
       e.preventDefault();
+      const empId = document.getElementById("payEmp").value;
+      const monthYear = document.getElementById("payMonth").value.trim();
       const basic = Number(document.getElementById("payBasic").value) || 0, hra = Number(document.getElementById("payHra").value) || 0;
       const allowances = Number(document.getElementById("payAllow").value) || 0, deductions = Number(document.getElementById("payDed").value) || 0;
-      await sb.from("payslips").insert([{ employee_id: document.getElementById("payEmp").value, month_year: document.getElementById("payMonth").value.trim(), basic, hra, allowances, deductions, net_pay: basic + hra + allowances - deductions }]);
-      alert("Payslip published!"); await loadPayslips();
+      const { error } = await sb.from("payslips").insert([{
+        employee_id: empId,
+        month_year: monthYear,
+        basic, hra, allowances, deductions,
+        net_pay: basic + hra + allowances - deductions
+      }]);
+      if (error) return alert("Payslip publish failed: " + error.message);
+      const emp = allEmployees.find(x => x.id === empId);
+      alert(`Payslip published for ${emp?.full_name || "Employee"} — ${monthYear}!`);
+      await loadPayslips();
     }
 
     async function loadPayslips() {
-      const { data } = await sb.from("payslips").select("*").order("id", { ascending: false });
-      document.getElementById("payBody").innerHTML = (data || []).map(p => {
-        const net = p.net_pay || (Number(p.basic) + Number(p.hra) + Number(p.allowances || 0) - Number(p.deductions || 0));
-        return `<tr><td><strong>${p.month_year}</strong></td><td>₹${p.basic}</td><td>₹${p.hra}</td><td>₹${p.allowances || 0}</td><td>₹${p.deductions || 0}</td><td><strong>₹${net}</strong></td><td><button class="btn btn-sm" onclick='downloadPayslip(${JSON.stringify(p)})'>Download</button></td></tr>`;
+      const tbody = document.getElementById("payBody");
+      const { data, error } = await sb.from("payslips").select("*").order("id", { ascending: false });
+      if (error) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:#dc2626;">Could not load payslips: ${error.message}</td></tr>`;
+        return;
+      }
+      if (!data || !data.length) {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:#64748b;">No payslips published yet.</td></tr>`;
+        return;
+      }
+      const empMap = {};
+      allEmployees.forEach(e => { empMap[e.id] = e.full_name; });
+
+      tbody.innerHTML = data.map(p => {
+        const empName = empMap[p.employee_id] || (p.employee_id === currentUser?.id ? currentProfile?.full_name : "Employee");
+        const net = p.net_pay ?? (Number(p.basic) + Number(p.hra) + Number(p.allowances || 0) - Number(p.deductions || 0));
+        return `<tr><td><strong>${empName}</strong></td><td>${p.month_year}</td><td>₹${p.basic}</td><td>₹${p.hra}</td><td>₹${p.allowances || 0}</td><td>₹${p.deductions || 0}</td><td><strong>₹${net}</strong></td><td><button class="btn btn-sm" onclick='downloadPayslip(${JSON.stringify(p)})'>Download</button></td></tr>`;
       }).join("");
     }
 
@@ -944,9 +1019,9 @@
     function exportPayslipsCSV() {
       const trs = Array.from(document.querySelectorAll("#payBody tr"));
       if (!trs.length) return alert("No payslips to export.");
-      const rows = [["Month", "Basic", "HRA", "Allowances", "Deductions", "Net Pay"]];
+      const rows = [["Employee", "Month", "Basic", "HRA", "Allowances", "Deductions", "Net Pay"]];
       trs.forEach(tr => {
-        const cols = Array.from(tr.querySelectorAll("td")).slice(0, 6).map(td => td.innerText.trim());
+        const cols = Array.from(tr.querySelectorAll("td")).slice(0, 7).map(td => td.innerText.trim());
         rows.push(cols);
       });
       downloadCSV("gaintpro-payslips.csv", rows);
