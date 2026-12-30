@@ -45,6 +45,7 @@
     .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-dark { background: #1e293b; }
     .btn-green { background: #16a34a; }
+    .btn-amber { background: #d97706; }
     .btn-red { background: #dc2626; }
     .btn-sm { width: auto; padding: 7px 14px; font-size: 13px; }
     #authMsg { margin-top: 10px; font-size: 13px; text-align: center; }
@@ -68,12 +69,13 @@
       color: var(--gp-dark); padding: 6px 12px; border-radius: 8px; font-weight: 700; cursor: pointer;
     }
     .profile-popover {
-      display: none; position: absolute; top: 44px; right: 68px; width: 280px;
+      display: none; position: absolute; top: 44px; right: 68px; width: 295px;
       background: #fff; color: #0f172a; border-radius: 10px; padding: 16px;
       box-shadow: 0 12px 30px rgba(0,0,0,0.18); z-index: 1000; border: 1px solid #e2e8f0;
     }
     .profile-popover.open { display: block; }
     .profile-popover h4 { margin: 0 0 4px; }
+    .presence-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
     .badge { display: inline-block; padding: 3px 9px; border-radius: 99px; font-size: 12px; font-weight: 600; }
     .b-blue { background: #e0f2fe; color: #0369a1; }
     .b-green { background: #dcfce7; color: #166534; }
@@ -113,6 +115,7 @@
     .chat-input-row input { margin-bottom: 0; flex: 1; }
     .row-flex { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; margin-bottom: 12px; }
     .row-flex > div { min-width: 180px; }
+    .action-gap { display: flex; gap: 6px; flex-wrap: wrap; }
 
     @media (max-width: 768px) {
       .layout { flex-direction: column; }
@@ -170,6 +173,11 @@
             <div><strong>Email:</strong> <span id="popEmail">-</span></div>
             <div><strong>Access:</strong> <span id="popAccess">-</span></div>
           </div>
+          <div class="presence-row">
+            <span class="badge b-gray" id="popPresenceBadge">Offline</span>
+            <button type="button" class="btn btn-amber btn-sm" onclick="setPresence('Away')">Away</button>
+            <button type="button" class="btn btn-green btn-sm" onclick="setPresence('Available')">Available</button>
+          </div>
           <hr style="border:none; border-top:1px solid #e2e8f0; margin:10px 0;" />
           <button type="button" class="btn btn-sm" style="width:100%;" onclick="changeMyPassword()">Change Password</button>
         </div>
@@ -193,6 +201,16 @@
         <section id="dashboard" class="tab active">
           <h2>Welcome to GAINT PRO, <span id="welcomeName">Employee</span>!</h2>
           <div class="grid">
+            <div class="card">
+              <h3>Employee Bio & Presence</h3>
+              <div style="font-weight:700; font-size:15px;" id="bioName">-</div>
+              <div style="font-size:13px; color:#475569; margin:3px 0 8px;" id="bioRoleDept">-</div>
+              <div class="action-gap" style="align-items:center;">
+                <span class="badge b-gray" id="presenceBadge">Offline</span>
+                <button type="button" class="btn btn-amber btn-sm" onclick="setPresence('Away')">Away</button>
+                <button type="button" class="btn btn-green btn-sm" onclick="setPresence('Available')">Available</button>
+              </div>
+            </div>
             <div class="card">
               <h3>Today's Status</h3>
               <div id="shiftBadge" class="badge b-red">Not Checked In</div>
@@ -258,9 +276,15 @@
         <section id="directory" class="tab">
           <div class="card">
             <h2>Employee Directory & Search</h2>
+            <p id="empPrivacyNote" style="font-size:13px; color:#64748b; margin:0 0 10px;"></p>
             <input type="text" id="empSearch" placeholder="Search by name, email, designation, or department..." oninput="filterEmployees()" />
             <table>
-              <thead><tr><th>Name</th><th>Designation</th><th>Department</th><th>Mobile</th><th>Email</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Name</th><th>Designation</th><th>Department</th><th>Status</th><th>Mobile</th><th>Email</th>
+                  <th data-role="leadership" style="display:none;">Action</th>
+                </tr>
+              </thead>
               <tbody id="empBody"></tbody>
             </table>
           </div>
@@ -327,8 +351,9 @@
         <!-- PAYSLIPS -->
         <section id="payslips" class="tab">
           <div class="card" id="adminPayslipBox" data-role="leadership" style="display:none;">
-            <h3>Generate / Edit Payslip (HR / Manager / CEO Only)</h3>
+            <h3 id="payslipFormTitle">Generate / Edit Payslip (HR / Manager / CEO Only)</h3>
             <form onsubmit="createPayslip(event)">
+              <input type="hidden" id="payEditId" value="" />
               <label>Select Employee</label>
               <select id="payEmp"></select>
               <label>Month & Year</label>
@@ -339,7 +364,10 @@
                 <div><label>Allowances (₹)</label><input type="number" id="payAllow" value="5000" required /></div>
                 <div><label>Deductions / PF (₹)</label><input type="number" id="payDed" value="2000" required /></div>
               </div>
-              <button type="submit" class="btn btn-green btn-sm">Generate & Publish Payslip</button>
+              <div class="action-gap">
+                <button type="submit" class="btn btn-green btn-sm" id="paySubmitBtn">Generate & Publish Payslip</button>
+                <button type="button" class="btn btn-dark btn-sm" id="payCancelEditBtn" style="display:none;" onclick="cancelPayslipEdit()">Cancel Edit</button>
+              </div>
             </form>
           </div>
           <div class="card">
@@ -348,7 +376,11 @@
               <button type="button" class="btn btn-dark btn-sm" onclick="exportPayslipsCSV()">Export CSV</button>
             </div>
             <table>
-              <thead><tr><th>Employee</th><th>Month</th><th>Basic</th><th>HRA</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Action</th></tr></thead>
+              <thead>
+                <tr>
+                  <th>Employee</th><th>Month</th><th>Basic</th><th>HRA</th><th>Allowances</th><th>Deductions</th><th>Net Pay</th><th>Action</th>
+                </tr>
+              </thead>
               <tbody id="payBody"></tbody>
             </table>
           </div>
@@ -357,7 +389,7 @@
         <!-- HOLIDAYS -->
         <section id="holidays" class="tab">
           <div class="card">
-            <h2>GAINT PRO Holiday Calendar — 2026</h2>
+            <h2>GAINT PRO Holiday Calendar — 2027</h2>
             <table>
               <thead><tr><th>Date</th><th>Day</th><th>Holiday</th><th>Type</th></tr></thead>
               <tbody id="holidayBody"></tbody>
@@ -383,20 +415,30 @@
     let portalInitialized = false;
     let checkInBusy = false;
     let checkOutBusy = false;
+    let currentPresence = "Offline";
 
-    const holidays2026 = [
-      ["01 Jan 2026", "Thursday", "New Year's Day", "Optional"],
-      ["14 Jan 2026", "Wednesday", "Sankranti / Pongal", "Mandatory"],
-      ["26 Jan 2026", "Monday", "Republic Day", "National"],
-      ["04 Mar 2026", "Wednesday", "Holi", "Mandatory"],
-      ["19 Mar 2026", "Thursday", "Ugadi", "Regional (TS)"],
-      ["15 Aug 2026", "Saturday", "Independence Day", "National"],
-      ["14 Sep 2026", "Monday", "Ganesh Chaturthi", "Regional (TS)"],
-      ["02 Oct 2026", "Friday", "Gandhi Jayanti", "National"],
-      ["20 Oct 2026", "Tuesday", "Dussehra", "Mandatory"],
-      ["08 Nov 2026", "Sunday", "Diwali", "Mandatory"],
-      ["25 Dec 2026", "Friday", "Christmas Day", "Mandatory"]
+    const holidays2027 = [
+      ["01 Jan 2027", "Friday", "New Year's Day", "Optional"],
+      ["14 Jan 2027", "Thursday", "Sankranti / Pongal", "Mandatory"],
+      ["26 Jan 2027", "Tuesday", "Republic Day", "National"],
+      ["22 Mar 2027", "Monday", "Holi", "Mandatory"],
+      ["07 Apr 2027", "Wednesday", "Ugadi", "Regional (TS)"],
+      ["15 Aug 2027", "Sunday", "Independence Day", "National"],
+      ["06 Sep 2027", "Monday", "Ganesh Chaturthi", "Regional (TS)"],
+      ["02 Oct 2027", "Saturday", "Gandhi Jayanti", "National"],
+      ["11 Oct 2027", "Monday", "Dussehra", "Mandatory"],
+      ["29 Oct 2027", "Friday", "Diwali", "Mandatory"],
+      ["25 Dec 2027", "Saturday", "Christmas Day", "Mandatory"]
     ];
+
+    function escapeHtml(text) {
+      return String(text ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
 
     function isMgmt(profile) {
       if (!profile) return false;
@@ -413,6 +455,36 @@
       document.querySelectorAll("[data-role='employee']").forEach(el => { el.style.display = !isLeadership ? "" : "none"; });
       const addEmpMenu = document.getElementById("nav-add-employee");
       if (addEmpMenu) addEmpMenu.style.display = isLeadership ? "block" : "none";
+      const note = document.getElementById("empPrivacyNote");
+      if (note) {
+        note.textContent = isLeadership
+          ? "Leadership view: all active employees are visible."
+          : "Employee view: type a name in Search to find a teammate.";
+      }
+    }
+
+    function renderPresenceUI(status) {
+      currentPresence = status || "Offline";
+      const cls = currentPresence === "Available" ? "b-green" : (currentPresence === "Away" ? "b-yellow" : "b-gray");
+      ["presenceBadge", "popPresenceBadge"].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+          el.className = `badge ${cls}`;
+          el.textContent = currentPresence;
+        }
+      });
+    }
+
+    async function setPresence(status) {
+      renderPresenceUI(status);
+      if (!currentUser) return;
+      const { error } = await sb.from("employees").update({ presence_status: status }).eq("id", currentUser.id);
+      if (error && !/presence_status/i.test(error.message)) {
+        console.warn("Presence sync warning:", error.message);
+      }
+      const target = allEmployees.find(e => e.id === currentUser.id);
+      if (target) target.presence_status = status;
+      filterEmployees();
     }
 
     function validateTimesheetApproval(totalHoursStr, overrideReason = "") {
@@ -459,6 +531,8 @@
       document.getElementById("authScreen").style.display = "none";
       document.getElementById("portalScreen").style.display = "block";
       document.getElementById("welcomeName").textContent = currentProfile.full_name;
+      document.getElementById("bioName").textContent = currentProfile.full_name;
+      document.getElementById("bioRoleDept").textContent = `${currentProfile.role_title || "Employee"} · ${currentProfile.department || "General"}`;
       document.getElementById("profileBtn").textContent = currentProfile.full_name + " ▾";
       document.getElementById("popName").textContent = currentProfile.full_name;
       document.getElementById("popRole").textContent = currentProfile.role_title || "Employee";
@@ -467,6 +541,7 @@
       document.getElementById("popEmail").textContent = currentProfile.email;
       document.getElementById("popAccess").textContent = isMgmt(currentProfile) ? "MANAGEMENT" : "EMPLOYEE";
 
+      renderPresenceUI(currentProfile.presence_status || "Offline");
       applyRoleGuards(currentProfile.user_role);
 
       const tsExp = document.getElementById("tsExportWrap");
@@ -498,6 +573,7 @@
 
     async function logout() {
       portalInitialized = false;
+      await setPresence("Offline");
       await sb.auth.signOut();
       if (chatSubscription) sb.removeChannel(chatSubscription);
       clearInterval(timerInterval);
@@ -515,6 +591,7 @@
       btn.classList.add("active");
       if (id === "leaves") loadLeaves();
       if (id === "payslips") loadPayslips();
+      if (id === "directory") filterEmployees();
     }
 
     function startClock() {
@@ -582,22 +659,59 @@
       const { data } = await sb.from("employees").select("*").order("full_name");
       allEmployees = data || [];
       document.getElementById("teamCount").textContent = allEmployees.length;
-      const opts = allEmployees.map(e => `<option value="${e.id}">${e.full_name} (${e.email})</option>`).join("");
+      const opts = allEmployees.map(e => `<option value="${e.id}">${escapeHtml(e.full_name)} (${escapeHtml(e.email)})</option>`).join("");
       document.getElementById("payEmp").innerHTML = opts;
       document.getElementById("tsEmp").innerHTML = opts;
       if (document.getElementById("tsEmp").value === "" && currentUser) document.getElementById("tsEmp").value = currentUser.id;
-      renderEmployees(allEmployees);
+      filterEmployees();
     }
 
     function filterEmployees() {
-      const q = document.getElementById("empSearch").value.toLowerCase();
-      renderEmployees(allEmployees.filter(e => [e.full_name, e.email, e.role_title, e.department, e.emp_code].join(" ").toLowerCase().includes(q)));
+      const q = (document.getElementById("empSearch").value || "").trim().toLowerCase();
+      const leadership = isMgmt(currentProfile);
+      if (!leadership && !q) {
+        document.getElementById("empBody").innerHTML = `<tr><td colspan="6" style="color:#64748b;">Search an employee name above to view details.</td></tr>`;
+        return;
+      }
+      const list = q
+        ? allEmployees.filter(e => [e.full_name, e.email, e.role_title, e.department, e.emp_code].join(" ").toLowerCase().includes(q))
+        : allEmployees;
+      renderEmployees(list, leadership);
     }
 
-    function renderEmployees(list) {
-      document.getElementById("empBody").innerHTML = list.map(e => `
-        <tr><td><strong>${e.full_name}</strong></td><td>${e.role_title || "-"}</td><td>${e.department || "-"}</td><td>${e.mobile || "-"}</td><td>${e.email}</td></tr>
-      `).join("");
+    function renderEmployees(list, leadership) {
+      if (!list.length) {
+        document.getElementById("empBody").innerHTML = `<tr><td colspan="${leadership ? 7 : 6}" style="color:#64748b;">No matching employees found.</td></tr>`;
+        return;
+      }
+      document.getElementById("empBody").innerHTML = list.map(e => {
+        const status = e.presence_status || (e.id === currentUser?.id ? currentPresence : "Offline");
+        const badgeCls = status === "Available" ? "b-green" : (status === "Away" ? "b-yellow" : "b-gray");
+        const delBtn = leadership && e.id !== currentUser?.id
+          ? `<td><button type="button" class="btn btn-red btn-sm" onclick="terminateEmployee('${e.id}', '${escapeHtml(e.full_name)}')">Terminate / Delete</button></td>`
+          : (leadership ? `<td><span class="badge b-blue">Current</span></td>` : "");
+        return `
+          <tr>
+            <td><strong>${escapeHtml(e.full_name)}</strong></td>
+            <td>${escapeHtml(e.role_title || "-")}</td>
+            <td>${escapeHtml(e.department || "-")}</td>
+            <td><span class="badge ${badgeCls}">${escapeHtml(status)}</span></td>
+            <td>${escapeHtml(e.mobile || "-")}</td>
+            <td>${escapeHtml(e.email)}</td>
+            ${delBtn}
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function terminateEmployee(empId, empName) {
+      if (!isMgmt(currentProfile)) return;
+      const ok = confirm(`Terminate / delete profile for ${empName}? This removes their employee record from HRMS.`);
+      if (!ok) return;
+      const { error } = await sb.from("employees").delete().eq("id", empId);
+      if (error) return alert("Delete failed: " + error.message);
+      alert(`${empName} profile removed.`);
+      await loadEmployees();
     }
 
     function fmtDur(ms) {
@@ -614,6 +728,7 @@
         document.getElementById("shiftBadge").className = "badge b-green"; document.getElementById("shiftBadge").textContent = "Live & Present";
         document.getElementById("shiftInfo").textContent = "Checked in at " + new Date(rec.check_in).toLocaleTimeString("en-IN");
         document.getElementById("checkInBtn").disabled = true; document.getElementById("checkOutBtn").disabled = false;
+        if (currentPresence === "Offline") await setPresence("Available");
         clearInterval(timerInterval);
         timerInterval = setInterval(() => { document.getElementById("liveTimer").textContent = fmtDur(Date.now() - new Date(rec.check_in).getTime()); }, 1000);
       } else if (rec && rec.check_out) {
@@ -639,6 +754,7 @@
           alert("Today check-in already recorded.");
         } else {
           await sb.from("attendance").insert([{ employee_id: currentUser.id, work_date: today, status: "Live & Present", approval_status: "Pending" }]);
+          await setPresence("Available");
         }
         await loadDashboardShift(); await loadTimesheet();
       } finally {
@@ -656,6 +772,7 @@
         const outTime = new Date(); const diffMs = outTime - new Date(row.check_in);
         await sb.from("attendance").update({ check_out: outTime.toISOString(), total_hours: fmtDur(diffMs), status: (diffMs / 3600000) >= 9 ? "Present" : "Short Hours" }).eq("id", activeAttendanceId);
         activeAttendanceId = null; clearInterval(timerInterval);
+        await setPresence("Offline");
         await loadDashboardShift(); await loadTimesheet();
       } finally {
         checkOutBusy = false;
@@ -715,7 +832,12 @@
     async function loadMessages() {
       const { data } = await sb.from("messages").select("*").order("created_at", { ascending: true }).limit(100);
       const box = document.getElementById("chatBox");
-      box.innerHTML = (data || []).map(m => `<div class="msg ${m.sender_id === currentUser.id ? "mine" : ""}"><div class="msg-meta">${m.sender_name || "Employee"} · ${new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div><div>${m.content}</div></div>`).join("");
+      box.innerHTML = (data || []).map(m =>
+        `<div class="msg ${m.sender_id === currentUser.id ? "mine" : ""}">
+          <div class="msg-meta">${escapeHtml(m.sender_name || "Employee")} · ${new Date(m.created_at).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" })}</div>
+          <div>${escapeHtml(m.content)}</div>
+        </div>`
+      ).join("");
       box.scrollTop = box.scrollHeight;
     }
 
@@ -776,7 +898,7 @@
       const tbody = document.getElementById("leaveBody");
       const { data, error } = await sb.from("leaves").select("*").order("created_at", { ascending: false });
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="5" style="color:#dc2626;">Could not load leaves: ${error.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="5" style="color:#dc2626;">Could not load leaves: ${escapeHtml(error.message)}</td></tr>`;
         return;
       }
       if (!data || !data.length) {
@@ -785,11 +907,11 @@
       }
       tbody.innerHTML = data.map(l => {
         const cls = l.status === "Approved" ? "b-green" : (l.status === "Rejected" ? "b-red" : "b-yellow");
-        let action = `<span class="badge ${cls}">${l.status}</span>`;
+        let action = `<span class="badge ${cls}">${escapeHtml(l.status)}</span>`;
         if (isMgmt(currentProfile) && l.status === "Pending") {
           action += ` <button class="btn btn-green btn-sm" onclick="updateLeave(${l.id}, 'Approved')">Approve</button> <button class="btn btn-red btn-sm" onclick="updateLeave(${l.id}, 'Rejected')">Reject</button>`;
         }
-        return `<tr><td>${l.employee_name || "-"}</td><td>${l.leave_type}</td><td>${l.from_date} to ${l.to_date}</td><td>${l.days}</td><td>${action}</td></tr>`;
+        return `<tr><td>${escapeHtml(l.employee_name || "-")}</td><td>${escapeHtml(l.leave_type)}</td><td>${escapeHtml(l.from_date)} to ${escapeHtml(l.to_date)}</td><td>${l.days}</td><td>${action}</td></tr>`;
       }).join("");
     }
 
@@ -799,21 +921,58 @@
       await loadLeaves();
     }
 
+    function cancelPayslipEdit() {
+      document.getElementById("payEditId").value = "";
+      document.getElementById("payslipFormTitle").textContent = "Generate / Edit Payslip (HR / Manager / CEO Only)";
+      document.getElementById("paySubmitBtn").textContent = "Generate & Publish Payslip";
+      document.getElementById("payCancelEditBtn").style.display = "none";
+      document.getElementById("payMonth").value = "";
+    }
+
+    function startEditPayslip(id) {
+      const p = window.__payslipsCache?.find(x => String(x.id) === String(id));
+      if (!p) return;
+      document.getElementById("payEditId").value = p.id;
+      document.getElementById("payEmp").value = p.employee_id;
+      document.getElementById("payMonth").value = p.month_year || "";
+      document.getElementById("payBasic").value = p.basic ?? 0;
+      document.getElementById("payHra").value = p.hra ?? 0;
+      document.getElementById("payAllow").value = p.allowances ?? 0;
+      document.getElementById("payDed").value = p.deductions ?? 0;
+      document.getElementById("payslipFormTitle").textContent = `Editing Payslip — ${p.month_year}`;
+      document.getElementById("paySubmitBtn").textContent = "Update Payslip";
+      document.getElementById("payCancelEditBtn").style.display = "inline-block";
+      document.getElementById("adminPayslipBox").scrollIntoView({ behavior: "smooth" });
+    }
+
+    async function deletePayslip(id) {
+      if (!isMgmt(currentProfile)) return;
+      if (!confirm("Delete this payslip?")) return;
+      const { error } = await sb.from("payslips").delete().eq("id", id);
+      if (error) return alert("Delete failed: " + error.message);
+      await loadPayslips();
+    }
+
     async function createPayslip(e) {
       e.preventDefault();
+      const editId = document.getElementById("payEditId").value;
       const empId = document.getElementById("payEmp").value;
       const monthYear = document.getElementById("payMonth").value.trim();
       const basic = Number(document.getElementById("payBasic").value) || 0, hra = Number(document.getElementById("payHra").value) || 0;
       const allowances = Number(document.getElementById("payAllow").value) || 0, deductions = Number(document.getElementById("payDed").value) || 0;
-      const { error } = await sb.from("payslips").insert([{
+      const payload = {
         employee_id: empId,
         month_year: monthYear,
         basic, hra, allowances, deductions,
         net_pay: basic + hra + allowances - deductions
-      }]);
-      if (error) return alert("Payslip publish failed: " + error.message);
+      };
+      const res = editId
+        ? await sb.from("payslips").update(payload).eq("id", editId)
+        : await sb.from("payslips").insert([payload]);
+      if (res.error) return alert("Payslip save failed: " + res.error.message);
       const emp = allEmployees.find(x => x.id === empId);
-      alert(`Payslip published for ${emp?.full_name || "Employee"} — ${monthYear}!`);
+      alert(editId ? `Payslip updated for ${emp?.full_name || "Employee"}!` : `Payslip published for ${emp?.full_name || "Employee"} — ${monthYear}!`);
+      cancelPayslipEdit();
       await loadPayslips();
     }
 
@@ -821,20 +980,25 @@
       const tbody = document.getElementById("payBody");
       const { data, error } = await sb.from("payslips").select("*").order("id", { ascending: false });
       if (error) {
-        tbody.innerHTML = `<tr><td colspan="8" style="color:#dc2626;">Could not load payslips: ${error.message}</td></tr>`;
+        tbody.innerHTML = `<tr><td colspan="8" style="color:#dc2626;">Could not load payslips: ${escapeHtml(error.message)}</td></tr>`;
         return;
       }
+      window.__payslipsCache = data || [];
       if (!data || !data.length) {
         tbody.innerHTML = `<tr><td colspan="8" style="color:#64748b;">No payslips published yet.</td></tr>`;
         return;
       }
       const empMap = {};
       allEmployees.forEach(e => { empMap[e.id] = e.full_name; });
+      const leadership = isMgmt(currentProfile);
 
       tbody.innerHTML = data.map(p => {
         const empName = empMap[p.employee_id] || (p.employee_id === currentUser?.id ? currentProfile?.full_name : "Employee");
         const net = p.net_pay ?? (Number(p.basic) + Number(p.hra) + Number(p.allowances || 0) - Number(p.deductions || 0));
-        return `<tr><td><strong>${empName}</strong></td><td>${p.month_year}</td><td>₹${p.basic}</td><td>₹${p.hra}</td><td>₹${p.allowances || 0}</td><td>₹${p.deductions || 0}</td><td><strong>₹${net}</strong></td><td><button class="btn btn-sm" onclick='downloadPayslip(${JSON.stringify(p)})'>Download</button></td></tr>`;
+        const mgmtBtns = leadership
+          ? ` <button type="button" class="btn btn-amber btn-sm" onclick="startEditPayslip('${p.id}')">Edit</button> <button type="button" class="btn btn-red btn-sm" onclick="deletePayslip('${p.id}')">Delete</button>`
+          : "";
+        return `<tr><td><strong>${escapeHtml(empName)}</strong></td><td>${escapeHtml(p.month_year)}</td><td>₹${p.basic}</td><td>₹${p.hra}</td><td>₹${p.allowances || 0}</td><td>₹${p.deductions || 0}</td><td><strong>₹${net}</strong></td><td><div class="action-gap"><button class="btn btn-sm" onclick='downloadPayslip(${JSON.stringify(p)})'>Download</button>${mgmtBtns}</div></td></tr>`;
       }).join("");
     }
 
@@ -864,107 +1028,45 @@
         <!DOCTYPE html>
         <html>
         <head>
-          <title>Payslip - ${p.month_year}</title>
+          <title>Payslip - ${escapeHtml(p.month_year)}</title>
           <style>
             @page { margin: 8mm; }
             body { font-family: 'Segoe UI', Arial, sans-serif; margin: 16px; color: #0f172a; background: #fff; }
-            .sheet {
-              position: relative;
-              max-width: 820px;
-              margin: 0 auto;
-              background: #fff;
-              padding: 20px;
-              border: 1px solid #cbd5e1;
-            }
-            .hdr {
-              display: flex;
-              flex-direction: column;
-              align-items: center;
-              justify-content: center;
-              gap: 6px;
-              border-bottom: 2px solid #0284c7;
-              padding-bottom: 12px;
-              margin-bottom: 16px;
-              text-align: center;
-            }
+            .sheet { position: relative; max-width: 820px; margin: 0 auto; background: #fff; padding: 20px; border: 1px solid #cbd5e1; }
+            .hdr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 16px; text-align: center; }
             .hdr img { height: 52px; width: auto; object-fit: contain; display: block; margin: 0 auto; }
             .hdr-sub { font-size: 13px; font-weight: 600; color: #334155; }
-            .tables-zone {
-              position: relative;
-              overflow: hidden;
-            }
-            .tables-watermark {
-              position: absolute;
-              inset: 0;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              pointer-events: none;
-              z-index: 3;
-            }
-            .tables-watermark img {
-              width: 340px;
-              max-width: 78%;
-              opacity: 0.11;
-              transform: rotate(-20deg);
-            }
+            .tables-zone { position: relative; overflow: hidden; }
+            .tables-watermark { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; z-index: 3; }
+            .tables-watermark img { width: 340px; max-width: 78%; opacity: 0.11; transform: rotate(-20deg); }
             .meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; position: relative; z-index: 2; }
             .meta td { border: 1px solid #cbd5e1; padding: 7px 10px; width: 25%; background: rgba(255, 255, 255, 0.86); }
-            .tbl {
-              width: 100%;
-              border-collapse: collapse;
-              font-size: 13px;
-              position: relative;
-              z-index: 2;
-            }
-            .tbl th, .tbl td {
-              border: 1px solid #cbd5e1;
-              padding: 9px 10px;
-              text-align: left;
-              background: rgba(255, 255, 255, 0.86);
-            }
+            .tbl { width: 100%; border-collapse: collapse; font-size: 13px; position: relative; z-index: 2; }
+            .tbl th, .tbl td { border: 1px solid #cbd5e1; padding: 9px 10px; text-align: left; background: rgba(255, 255, 255, 0.86); }
             .tbl th { background: rgba(248, 250, 252, 0.94); }
-            .net {
-              margin-top: 14px;
-              padding: 10px 12px;
-              background: #f8fafc;
-              border: 1px solid #cbd5e1;
-              font-size: 16px;
-              font-weight: 700;
-              display: flex;
-              justify-content: space-between;
-            }
-            .gen-meta {
-              margin-top: 8px;
-              font-size: 12px;
-              color: #475569;
-              text-align: right;
-              font-variant-numeric: tabular-nums;
-            }
+            .net { margin-top: 14px; padding: 10px 12px; background: #f8fafc; border: 1px solid #cbd5e1; font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; }
+            .gen-meta { margin-top: 8px; font-size: 12px; color: #475569; text-align: right; font-variant-numeric: tabular-nums; }
             .footer-note { margin-top: 14px; font-size: 12px; color: #475569; text-align: center; }
-            @media print {
-              body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-              .sheet { border: none; max-width: 100%; }
-            }
+            @media print { body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; } .sheet { border: none; max-width: 100%; } }
           </style>
         </head>
         <body>
           <div class="sheet">
             <div class="hdr">
               <img src="${logoSrc}" alt="GAINT PRO" onerror="this.style.display='none';" />
-              <div class="hdr-sub">Payslip — ${p.month_year}</div>
+              <div class="hdr-sub">Payslip — ${escapeHtml(p.month_year)}</div>
             </div>
             <div class="tables-zone">
               <div class="tables-watermark">
                 <img src="${logoSrc}" alt="GAINT PRO Watermark" onerror="this.style.display='none';" />
               </div>
               <table class="meta">
-                <tr><td><strong>Name</strong></td><td>${emp.full_name || "-"}</td><td><strong>Emp ID</strong></td><td>${emp.emp_code || "-"}</td></tr>
-                <tr><td><strong>Designation</strong></td><td>${emp.role_title || "-"}</td><td><strong>Department</strong></td><td>${emp.department || "-"}</td></tr>
-                <tr><td><strong>Joining Date</strong></td><td>${emp.joining_date || "-"}</td><td><strong>Location</strong></td><td>${emp.work_location || "Hyderabad"}</td></tr>
-                <tr><td><strong>Bank Name</strong></td><td>${emp.bank_name || "-"}</td><td><strong>Account No</strong></td><td>${emp.account_no || "-"}</td></tr>
-                <tr><td><strong>IFSC</strong></td><td>${emp.ifsc_code || "-"}</td><td><strong>PAN</strong></td><td>${emp.pan_no || "-"}</td></tr>
-                <tr><td><strong>PF No</strong></td><td>${emp.pf_no || "-"}</td><td><strong>PF UAN</strong></td><td>${emp.pf_uan || "-"}</td></tr>
+                <tr><td><strong>Name</strong></td><td>${escapeHtml(emp.full_name || "-")}</td><td><strong>Emp ID</strong></td><td>${escapeHtml(emp.emp_code || "-")}</td></tr>
+                <tr><td><strong>Designation</strong></td><td>${escapeHtml(emp.role_title || "-")}</td><td><strong>Department</strong></td><td>${escapeHtml(emp.department || "-")}</td></tr>
+                <tr><td><strong>Joining Date</strong></td><td>${escapeHtml(emp.joining_date || "-")}</td><td><strong>Location</strong></td><td>${escapeHtml(emp.work_location || "Hyderabad")}</td></tr>
+                <tr><td><strong>Bank Name</strong></td><td>${escapeHtml(emp.bank_name || "-")}</td><td><strong>Account No</strong></td><td>${escapeHtml(emp.account_no || "-")}</td></tr>
+                <tr><td><strong>IFSC</strong></td><td>${escapeHtml(emp.ifsc_code || "-")}</td><td><strong>PAN</strong></td><td>${escapeHtml(emp.pan_no || "-")}</td></tr>
+                <tr><td><strong>PF No</strong></td><td>${escapeHtml(emp.pf_no || "-")}</td><td><strong>PF UAN</strong></td><td>${escapeHtml(emp.pf_uan || "-")}</td></tr>
               </table>
               <table class="tbl">
                 <tr><th>Earnings</th><th>Amount (INR)</th><th>Deductions</th><th>Amount (INR)</th></tr>
@@ -988,19 +1090,15 @@
     }
 
     function renderHolidays() {
-      document.getElementById("holidayBody").innerHTML = holidays2026.map(h => `<tr><td><strong>${h[0]}</strong></td><td>${h[1]}</td><td>${h[2]}</td><td><span class="badge b-blue">${h[3]}</span></td></tr>`).join("");
+      document.getElementById("holidayBody").innerHTML = holidays2027.map(h => `<tr><td><strong>${h[0]}</strong></td><td>${h[1]}</td><td>${h[2]}</td><td><span class="badge b-blue">${h[3]}</span></td></tr>`).join("");
     }
 
     function downloadCSV(filename, rows) {
-      const csv = rows
-        .map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(","))
-        .join("\n");
+      const csv = rows.map(r => r.map(v => `"${String(v ?? "").replace(/"/g, '""')}"`).join(",")).join("\n");
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
-      a.href = url;
-      a.download = filename;
-      a.click();
+      a.href = url; a.download = filename; a.click();
       URL.revokeObjectURL(url);
     }
 
@@ -1008,10 +1106,7 @@
       const trs = Array.from(document.querySelectorAll("#tsBody tr"));
       if (!trs.length) return alert("No timesheet rows to export.");
       const rows = [["Date", "Day", "Check-In", "Check-Out", "Work Hours", "Status", "Approval"]];
-      trs.forEach(tr => {
-        const cols = Array.from(tr.querySelectorAll("td")).map(td => td.innerText.trim());
-        rows.push(cols);
-      });
+      trs.forEach(tr => rows.push(Array.from(tr.querySelectorAll("td")).map(td => td.innerText.trim())));
       const ym = document.getElementById("tsMonth")?.value || "timesheet";
       downloadCSV(`gaintpro-timesheet-${ym}.csv`, rows);
     }
@@ -1020,10 +1115,7 @@
       const trs = Array.from(document.querySelectorAll("#payBody tr"));
       if (!trs.length) return alert("No payslips to export.");
       const rows = [["Employee", "Month", "Basic", "HRA", "Allowances", "Deductions", "Net Pay"]];
-      trs.forEach(tr => {
-        const cols = Array.from(tr.querySelectorAll("td")).slice(0, 7).map(td => td.innerText.trim());
-        rows.push(cols);
-      });
+      trs.forEach(tr => rows.push(Array.from(tr.querySelectorAll("td")).slice(0, 7).map(td => td.innerText.trim())));
       downloadCSV("gaintpro-payslips.csv", rows);
     }
 
