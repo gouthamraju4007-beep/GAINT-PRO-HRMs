@@ -412,6 +412,7 @@
     let activeAttendanceId = null;
     let timerInterval = null;
     let chatSubscription = null;
+    let employeesSubscription = null;
     let portalInitialized = false;
     let checkInBusy = false;
     let checkOutBusy = false;
@@ -479,8 +480,8 @@
       renderPresenceUI(status);
       if (!currentUser) return;
       const { error } = await sb.from("employees").update({ presence_status: status }).eq("id", currentUser.id);
-      if (error && !/presence_status/i.test(error.message)) {
-        console.warn("Presence sync warning:", error.message);
+      if (error) {
+        console.warn("Presence sync failed:", error.message);
       }
       const target = allEmployees.find(e => e.id === currentUser.id);
       if (target) target.presence_status = status;
@@ -554,6 +555,7 @@
       await loadEmployees();
       await Promise.all([loadDashboardShift(), loadTimesheet(), loadLeaves(), loadPayslips(), loadMessages()]);
       subscribeChat();
+      subscribeEmployees();
     }
 
     async function changeMyPassword() {
@@ -576,6 +578,7 @@
       await setPresence("Offline");
       await sb.auth.signOut();
       if (chatSubscription) sb.removeChannel(chatSubscription);
+      if (employeesSubscription) sb.removeChannel(employeesSubscription);
       clearInterval(timerInterval);
       location.reload();
     }
@@ -848,7 +851,18 @@
     }
 
     function subscribeChat() {
+      if (chatSubscription) sb.removeChannel(chatSubscription);
       chatSubscription = sb.channel("public:messages").on("postgres_changes", { event: "INSERT", schema: "public", table: "messages" }, () => loadMessages()).subscribe();
+    }
+
+    function subscribeEmployees() {
+      if (employeesSubscription) sb.removeChannel(employeesSubscription);
+      employeesSubscription = sb
+        .channel("public:employees")
+        .on("postgres_changes", { event: "UPDATE", schema: "public", table: "employees" }, async () => {
+          await loadEmployees();
+        })
+        .subscribe();
     }
 
     async function applyLeave(e) {
