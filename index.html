@@ -763,6 +763,17 @@
       }).join("");
     }
 
+    function formatNumericTimestamp(dateObj = new Date()) {
+      const pad = n => String(n).padStart(2, "0");
+      const dd = pad(dateObj.getDate());
+      const mm = pad(dateObj.getMonth() + 1);
+      const yyyy = dateObj.getFullYear();
+      const hh = pad(dateObj.getHours());
+      const min = pad(dateObj.getMinutes());
+      const ss = pad(dateObj.getSeconds());
+      return `${dd}/${mm}/${yyyy}, ${hh}:${min}:${ss}`;
+    }
+
     function downloadPayslip(p) {
       const emp = allEmployees.find(e => e.id === p.employee_id) || currentProfile || {};
       const basic = Number(p.basic) || 0;
@@ -771,6 +782,7 @@
       const deductions = Number(p.deductions) || 0;
       const net = p.net_pay ?? (basic + hra + allowances - deductions);
       const logoSrc = new URL("gaintpro-logo.png", window.location.href).href;
+      const generatedAt = formatNumericTimestamp(new Date());
 
       const win = window.open("", "_blank");
       win.document.write(`
@@ -847,7 +859,14 @@
               display: flex;
               justify-content: space-between;
             }
-            .footer-note { margin-top: 16px; font-size: 12px; color: #475569; text-align: center; }
+            .gen-meta {
+              margin-top: 8px;
+              font-size: 12px;
+              color: #475569;
+              text-align: right;
+              font-variant-numeric: tabular-nums;
+            }
+            .footer-note { margin-top: 14px; font-size: 12px; color: #475569; text-align: center; }
             @media print {
               body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
               .sheet { border: none; max-width: 100%; }
@@ -883,6 +902,7 @@
               <span>Net Pay</span>
               <span>₹${net}</span>
             </div>
+            <div class="gen-meta">Generated on: ${generatedAt}</div>
             <div class="footer-note">This is a system-generated payslip and does not require signature.</div>
           </div>
           <script>window.onload = () => setTimeout(() => window.print(), 250);<\/script>
