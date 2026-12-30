@@ -41,6 +41,7 @@
       background: var(--gp-grad); color: #fff; font-size: 14px; font-weight: 700; cursor: pointer;
     }
     .btn:hover { opacity: 0.94; }
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
     .btn-dark { background: #1e293b; }
     .btn-green { background: #16a34a; }
     .btn-red { background: #dc2626; }
@@ -159,7 +160,7 @@
         <button type="button" class="profile-trigger" id="profileBtn" onclick="toggleProfile(event)">Profile ▾</button>
         <button class="btn btn-dark btn-sm" onclick="logout()">Logout</button>
 
-        <div class="profile-popover" id="profilePopover">
+        <div class="profile-popover" id="profilePopover" onclick="event.stopPropagation()">
           <h4 id="popName">-</h4>
           <span class="badge b-blue" id="popRole">-</span>
           <div style="font-size:13px; margin-top:10px; line-height:1.7;">
@@ -168,6 +169,8 @@
             <div><strong>Email:</strong> <span id="popEmail">-</span></div>
             <div><strong>Access:</strong> <span id="popAccess">-</span></div>
           </div>
+          <hr style="border:none; border-top:1px solid #e2e8f0; margin:10px 0;" />
+          <button type="button" class="btn btn-sm" style="width:100%;" onclick="changeMyPassword()">Change Password</button>
         </div>
       </div>
     </header>
@@ -232,6 +235,15 @@
                 <div><label>Designation *</label><input type="text" id="newDesignation" required /></div>
                 <div><label>Department</label><input type="text" id="newDept" value="General" /></div>
                 <div><label>Temporary Password *</label><input type="text" id="newPass" minlength="6" required /></div>
+                <div><label>Employee Code</label><input type="text" id="newEmpCode" placeholder="GP1001" /></div>
+                <div><label>Joining Date</label><input type="date" id="newJoiningDate" /></div>
+                <div><label>Work Location</label><input type="text" id="newLocation" value="Hyderabad" /></div>
+                <div><label>Bank Name</label><input type="text" id="newBankName" placeholder="HDFC / ICICI / IndusInd" /></div>
+                <div><label>Bank Account No</label><input type="text" id="newAccountNo" /></div>
+                <div><label>IFSC Code</label><input type="text" id="newIfsc" style="text-transform:uppercase;" /></div>
+                <div><label>PAN Number</label><input type="text" id="newPan" style="text-transform:uppercase;" /></div>
+                <div><label>PF No (Optional)</label><input type="text" id="newPfNo" /></div>
+                <div><label>PF UAN (Optional)</label><input type="text" id="newPfUan" /></div>
               </div>
               <label>Address *</label>
               <textarea id="newAddress" rows="2" required></textarea>
@@ -367,6 +379,8 @@
     let timerInterval = null;
     let chatSubscription = null;
     let portalInitialized = false;
+    let checkInBusy = false;
+    let checkOutBusy = false;
 
     const holidays2026 = [
       ["01 Jan 2026", "Thursday", "New Year's Day", "Optional"],
@@ -465,6 +479,21 @@
       subscribeChat();
     }
 
+    async function changeMyPassword() {
+      const newPass = prompt("Enter your new password (min 6 characters):");
+      if (!newPass) return;
+      if (newPass.trim().length < 6) {
+        return alert("Password minimum 6 characters undali.");
+      }
+      const confirmPass = prompt("Confirm your new password:");
+      if (newPass !== confirmPass) {
+        return alert("Renduu passwords match avvatledhu. Malli try chey.");
+      }
+      const { error } = await sb.auth.updateUser({ password: newPass.trim() });
+      if (error) return alert("Error: " + error.message);
+      alert("Password successfully changed! Next time login avvadaniki kotha password vaadu.");
+    }
+
     async function logout() {
       portalInitialized = false;
       await sb.auth.signOut();
@@ -501,17 +530,31 @@
       const token = sessionData?.session?.access_token;
       if (!token) { msgEl.style.color = "#dc2626"; msgEl.textContent = "Session expired. Login again."; return; }
 
+      const email = document.getElementById("newEmail").value.trim().toLowerCase();
       const payload = {
         full_name: document.getElementById("newName").value.trim(),
         mobile: document.getElementById("newMobile").value.trim(),
         dob: document.getElementById("newDob").value,
-        email: document.getElementById("newEmail").value.trim().toLowerCase(),
+        email,
         father_name: document.getElementById("newFather").value.trim(),
         role_title: document.getElementById("newDesignation").value.trim(),
         department: document.getElementById("newDept").value.trim() || "General",
         password: document.getElementById("newPass").value,
         address: document.getElementById("newAddress").value.trim()
       };
+
+      const bgvFields = {
+        emp_code: document.getElementById("newEmpCode").value.trim() || null,
+        joining_date: document.getElementById("newJoiningDate").value || null,
+        work_location: document.getElementById("newLocation").value.trim() || "Hyderabad",
+        bank_name: document.getElementById("newBankName").value.trim() || null,
+        account_no: document.getElementById("newAccountNo").value.trim() || null,
+        ifsc_code: document.getElementById("newIfsc").value.trim().toUpperCase() || null,
+        pan_no: document.getElementById("newPan").value.trim().toUpperCase() || null,
+        pf_no: document.getElementById("newPfNo").value.trim() || null,
+        pf_uan: document.getElementById("newPfUan").value.trim() || null
+      };
+
       try {
         const res = await fetch(`${SUPABASE_URL}/functions/v1/create-employee`, {
           method: "POST",
@@ -520,8 +563,9 @@
         });
         const out = await res.json();
         if (res.ok) {
+          await sb.from("employees").update(bgvFields).eq("email", email);
           msgEl.style.color = "#166534";
-          msgEl.textContent = `Employee created! (${payload.email} · Role: ${String(out.role || "employee").toUpperCase()})`;
+          msgEl.textContent = `Employee created! (${email} · Role: ${String(out.role || "employee").toUpperCase()})`;
           e.target.reset(); await loadEmployees();
         } else {
           msgEl.style.color = "#dc2626";
@@ -543,7 +587,7 @@
 
     function filterEmployees() {
       const q = document.getElementById("empSearch").value.toLowerCase();
-      renderEmployees(allEmployees.filter(e => [e.full_name, e.email, e.role_title, e.department].join(" ").toLowerCase().includes(q)));
+      renderEmployees(allEmployees.filter(e => [e.full_name, e.email, e.role_title, e.department, e.emp_code].join(" ").toLowerCase().includes(q)));
     }
 
     function renderEmployees(list) {
@@ -573,22 +617,45 @@
         document.getElementById("shiftBadge").textContent = rec.status;
         document.getElementById("liveTimer").textContent = rec.total_hours || "00:00:00";
         document.getElementById("checkInBtn").disabled = true; document.getElementById("checkOutBtn").disabled = true;
+      } else {
+        document.getElementById("checkInBtn").disabled = false;
+        document.getElementById("checkOutBtn").disabled = true;
       }
     }
 
     async function doCheckIn() {
-      const today = new Date().toISOString().slice(0, 10);
-      await sb.from("attendance").insert([{ employee_id: currentUser.id, work_date: today, status: "Live & Present", approval_status: "Pending" }]);
-      await loadDashboardShift(); await loadTimesheet();
+      if (checkInBusy) return;
+      checkInBusy = true;
+      const btn = document.getElementById("checkInBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const today = new Date().toISOString().slice(0, 10);
+        const { data: existing } = await sb.from("attendance").select("id, check_out").eq("employee_id", currentUser.id).eq("work_date", today).limit(1);
+        if (existing && existing.length > 0) {
+          alert("Today check-in already recorded.");
+        } else {
+          await sb.from("attendance").insert([{ employee_id: currentUser.id, work_date: today, status: "Live & Present", approval_status: "Pending" }]);
+        }
+        await loadDashboardShift(); await loadTimesheet();
+      } finally {
+        checkInBusy = false;
+      }
     }
 
     async function doCheckOut() {
-      if (!activeAttendanceId) return;
-      const { data: row } = await sb.from("attendance").select("check_in").eq("id", activeAttendanceId).single();
-      const outTime = new Date(); const diffMs = outTime - new Date(row.check_in);
-      await sb.from("attendance").update({ check_out: outTime.toISOString(), total_hours: fmtDur(diffMs), status: (diffMs / 3600000) >= 9 ? "Present" : "Short Hours" }).eq("id", activeAttendanceId);
-      activeAttendanceId = null; clearInterval(timerInterval);
-      await loadDashboardShift(); await loadTimesheet();
+      if (!activeAttendanceId || checkOutBusy) return;
+      checkOutBusy = true;
+      const btn = document.getElementById("checkOutBtn");
+      if (btn) btn.disabled = true;
+      try {
+        const { data: row } = await sb.from("attendance").select("check_in").eq("id", activeAttendanceId).single();
+        const outTime = new Date(); const diffMs = outTime - new Date(row.check_in);
+        await sb.from("attendance").update({ check_out: outTime.toISOString(), total_hours: fmtDur(diffMs), status: (diffMs / 3600000) >= 9 ? "Present" : "Short Hours" }).eq("id", activeAttendanceId);
+        activeAttendanceId = null; clearInterval(timerInterval);
+        await loadDashboardShift(); await loadTimesheet();
+      } finally {
+        checkOutBusy = false;
+      }
     }
 
     async function loadTimesheet() {
@@ -696,9 +763,82 @@
     }
 
     function downloadPayslip(p) {
-      const net = p.net_pay || (Number(p.basic) + Number(p.hra) + Number(p.allowances || 0) - Number(p.deductions || 0));
+      const emp = allEmployees.find(e => e.id === p.employee_id) || currentProfile || {};
+      const basic = Number(p.basic) || 0;
+      const hra = Number(p.hra) || 0;
+      const allowances = Number(p.allowances) || 0;
+      const deductions = Number(p.deductions) || 0;
+      const net = p.net_pay ?? (basic + hra + allowances - deductions);
+      const logoSrc = new URL("gaintpro-logo.png", window.location.href).href;
+
       const win = window.open("", "_blank");
-      win.document.write(`<h2>GAINT PRO HRMS — Payslip (${p.month_year})</h2><p><strong>Basic:</strong> ₹${p.basic}</p><p><strong>HRA:</strong> ₹${p.hra}</p><p><strong>Allowances:</strong> ₹${p.allowances || 0}</p><p><strong>Deductions:</strong> ₹${p.deductions || 0}</p><hr><h3>Net Pay: ₹${net}</h3><script>window.print();<\/script>`);
+      win.document.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <title>GAINT PRO Payslip - ${p.month_year}</title>
+          <style>
+            body { font-family: 'Segoe UI', Arial, sans-serif; margin: 24px; color: #0f172a; position: relative; }
+            .watermark {
+              position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+              pointer-events: none; z-index: 0;
+            }
+            .watermark img { width: 320px; max-width: 68%; opacity: 0.08; transform: rotate(-28deg); }
+            .watermark-fallback {
+              display: none; font-size: 64px; font-weight: 800; color: rgba(15, 23, 42, 0.07);
+              transform: rotate(-28deg); letter-spacing: 6px;
+            }
+            .sheet { position: relative; z-index: 1; background: rgba(255,255,255,0.94); padding: 20px; border: 1px solid #cbd5e1; }
+            .hdr { display: flex; align-items: center; justify-content: space-between; border-bottom: 2px solid #0284c7; padding-bottom: 12px; margin-bottom: 14px; }
+            .hdr img { height: 42px; object-fit: contain; }
+            .meta { width: 100%; border-collapse: collapse; margin-bottom: 14px; font-size: 13px; }
+            .meta td { border: 1px solid #cbd5e1; padding: 6px 9px; width: 25%; }
+            .tbl { width: 100%; border-collapse: collapse; font-size: 13px; }
+            .tbl th, .tbl td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: left; }
+            .tbl th { background: #f8fafc; }
+            .net { margin-top: 14px; font-size: 16px; font-weight: 700; display: flex; justify-content: space-between; }
+            .footer-note { margin-top: 18px; font-size: 12px; color: #475569; text-align: center; }
+            @media print {
+              body { margin: 0; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+              .sheet { border: none; }
+            }
+          </style>
+        </head>
+        <body>
+          <div class="watermark">
+            <img src="${logoSrc}" alt="GAINT PRO Watermark"
+                 onerror="this.style.display='none'; document.getElementById('wmText').style.display='block';" />
+            <div id="wmText" class="watermark-fallback">GAINT PRO</div>
+          </div>
+          <div class="sheet">
+            <div class="hdr">
+              <img src="${logoSrc}" alt="GAINT PRO" onerror="this.style.display='none';" />
+              <div><strong>Payslip</strong> — ${p.month_year}</div>
+            </div>
+            <table class="meta">
+              <tr><td><strong>Name</strong></td><td>${emp.full_name || "-"}</td><td><strong>Emp ID</strong></td><td>${emp.emp_code || "-"}</td></tr>
+              <tr><td><strong>Designation</strong></td><td>${emp.role_title || "-"}</td><td><strong>Department</strong></td><td>${emp.department || "-"}</td></tr>
+              <tr><td><strong>Joining Date</strong></td><td>${emp.joining_date || "-"}</td><td><strong>Location</strong></td><td>${emp.work_location || "Hyderabad"}</td></tr>
+              <tr><td><strong>Bank Name</strong></td><td>${emp.bank_name || "-"}</td><td><strong>Account No</strong></td><td>${emp.account_no || "-"}</td></tr>
+              <tr><td><strong>IFSC</strong></td><td>${emp.ifsc_code || "-"}</td><td><strong>PAN</strong></td><td>${emp.pan_no || "-"}</td></tr>
+              <tr><td><strong>PF No</strong></td><td>${emp.pf_no || "-"}</td><td><strong>PF UAN</strong></td><td>${emp.pf_uan || "-"}</td></tr>
+            </table>
+            <table class="tbl">
+              <tr><th>Earnings</th><th>Amount (INR)</th><th>Deductions</th><th>Amount (INR)</th></tr>
+              <tr><td>Basic</td><td>₹${basic}</td><td>PF / Deductions</td><td>₹${deductions}</td></tr>
+              <tr><td>HRA</td><td>₹${hra}</td><td></td><td></td></tr>
+              <tr><td>Allowances</td><td>₹${allowances}</td><td></td><td></td></tr>
+            </table>
+            <div class="net">
+              <span>Net Pay</span>
+              <span>₹${net}</span>
+            </div>
+            <div class="footer-note">This is a system-generated payslip and does not require signature.</div>
+          </div>
+          <script>window.onload = () => setTimeout(() => window.print(), 250);<\/script>
+        </body>
+        </html>
+      `);
       win.document.close();
     }
 
